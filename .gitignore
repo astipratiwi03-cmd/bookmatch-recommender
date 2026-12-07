@@ -1,0 +1,8 @@
+# data mentah Book-Crossing (besar), jangan di-commit
+data/
+*.csv
+!artifacts/*.csv.gz
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.DS_Store
