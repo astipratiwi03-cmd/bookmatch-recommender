@@ -4,9 +4,9 @@ Content-Based + Collaborative Filtering (item-based & model-based SVD) dengan **
 plus rekomendasi **pengguna baru** (K-Means usia + negara), dengan dashboard Streamlit.
 
 ## Halaman dashboard
-* **Onboarding** (kunjungan pertama): nama, usia & negara, buku favorit, atau *Browse as guest*.
-* **For You**, **Discover**, **Similar Books**, **My Shelf**, **Insights**, **Model Lab**.
-* Profil dan rak tersimpan hanya selama sesi (tanpa password / database).
+* **Home**, **Browse**, **Similar Books**, **My Library**, **Analytics**.
+* Profil bersifat opsional lewat tombol **Sign in** (nama, usia, negara, buku favorit).
+* Profil dan library tersimpan hanya selama sesi (tanpa password / database).
 
 ## Struktur repo
 ```
