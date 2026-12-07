@@ -3,6 +3,11 @@
 Content-Based + Collaborative Filtering (item-based & model-based SVD) dengan **α optimal hasil tuning**,
 plus rekomendasi **pengguna baru** (K-Means usia + negara), dengan dashboard Streamlit.
 
+## Halaman dashboard
+* **Onboarding** (kunjungan pertama): nama, usia & negara, buku favorit, atau *Browse as guest*.
+* **For You**, **Discover**, **Similar Books**, **My Shelf**, **Insights**, **Model Lab**.
+* Profil dan rak tersimpan hanya selama sesi (tanpa password / database).
+
 ## Struktur repo
 ```
 ├── Hybrid_Method_Book_Ratings.ipynb   # pipeline: preprocessing → model → tuning → evaluasi → ekspor artefak

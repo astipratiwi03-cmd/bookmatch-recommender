@@ -1,5 +1,6 @@
 """
-Bookmatch — Dashboard Streamlit untuk Hybrid Book Recommender (Book-Crossing)
+BookMatch — Discover Your Next Read
+Dashboard Streamlit untuk Hybrid Book Recommender (Book-Crossing).
 
 Jalankan:  streamlit run app.py
 Prasyarat: folder `artifacts/` hasil notebook `Hybrid_Method_Book_Ratings.ipynb`.
@@ -14,13 +15,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
 from recsys import (
     CF_LABELS,
-    SCORE_METHOD_LABELS,
     load_artifacts,
     pretty_country,
     recommend_coldstart,
@@ -29,195 +28,171 @@ from recsys import (
 
 ART_DIR = Path(__file__).parent / "artifacts"
 
-# Palet: kertas krem, tinta, navy (CF), emas (konten), sage, terakota
-NAVY, GOLD, SAGE, CLAY, SLATE, MIST = "#172B4D", "#B8863B", "#5E7C6B", "#B5654A", "#8A93A5", "#CFC9BB"
-COVER_COLORS = ["#1F3A5F", "#7A3E3E", "#3E5C4B", "#5B4B78", "#8A6A2F", "#2F4F5F", "#6B3F55", "#4A4F57"]
-COUNTRY_COLORS = [NAVY, GOLD, SAGE, CLAY, "#5B4B78", "#2F4F5F", SLATE, MIST]
+BRAND, AMBER, TEAL, INK, GREY = "#3442C4", "#C77F0A", "#009383", "#17172B", "#C9CAD8"
+COVER_COLORS = ["#27348B", "#7B2D43", "#0F5D55", "#4B2E70", "#8A5200", "#1D4E6E", "#33354D", "#8C3B22"]
+PAGES = ["For You", "Discover", "Similar Books", "My Shelf", "Insights", "Model Lab"]
+SCORE_LABELS = {
+    "popularity": "Popularity (rating count)",
+    "weighted": "Popularity × average rating",
+    "bayesian": "Bayesian average rating",
+}
+MAX_FAVORITES = 5
 
 st.set_page_config(
-    page_title="Bookmatch · Rekomendasi Buku",
-    page_icon="📖",
+    page_title="BookMatch — Discover Your Next Read",
+    page_icon="📚",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
 # =====================================================================
-# DESIGN SYSTEM (CSS)
+# DESIGN SYSTEM
 # =====================================================================
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap');
-:root{--bg:#F7F5F0;--surface:#FFFFFF;--ink:#14171F;--ink2:#3D4452;--muted:#7A8190;--line:#E6E1D7;
-  --navy:#172B4D;--gold:#B8863B;--sage:#5E7C6B;--clay:#B5654A;
-  --serif:'Fraunces','Playfair Display',Georgia,'Times New Roman',serif;
-  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;}
-html,body,.stApp{background:var(--bg);color:var(--ink);font-family:var(--sans);}
-.stApp *{font-variant-numeric:tabular-nums;}
-.block-container{max-width:1240px;padding:1.1rem 2rem 4rem 2rem;}
-#MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"]{visibility:hidden;height:0;}
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+:root{--ink:#17172B;--ink2:#46475E;--muted:#6E6F85;--line:#E7E7F0;--soft:#F5F5FA;--brand:#3442C4;
+  --deep:#1B1F5E;--amber:#F2A91D;
+  --display:'Bricolage Grotesque','Plus Jakarta Sans',system-ui,sans-serif;
+  --body:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;}
+html,body,.stApp{background:#FFFFFF;color:var(--ink);font-family:var(--body);}
+.stApp p,.stApp label,.stApp input,.stApp button{font-family:var(--body);}
+.block-container,[data-testid="stMainBlockContainer"]{max-width:1220px;padding:1.4rem 2rem 4rem 2rem;}
+#MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"]{display:none;}
 header[data-testid="stHeader"]{background:transparent;height:0;}
-[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"]{display:none;}
 
-/* Top bar */
-.topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 2px 26px 2px;}
-.brand{font-family:var(--serif);font-weight:700;font-size:1.4rem;letter-spacing:-.01em;color:var(--ink);}
-.brand i{display:inline-block;width:7px;height:7px;background:var(--gold);border-radius:50%;margin-left:3px;}
-.topmeta{font-size:.76rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;}
+/* Buttons and fields */
+.stApp button[data-testid^="stBaseButton"]{border-radius:999px;font-weight:600;min-height:2.4rem;}
+.stApp button[data-testid="stBaseButton-secondary"],
+.stApp button[data-testid="stBaseButton-secondaryFormSubmit"]{background:#fff;border:1px solid #D6D7E4;color:var(--ink);}
+.stApp button[data-testid="stBaseButton-secondary"]:hover,
+.stApp button[data-testid="stBaseButton-secondaryFormSubmit"]:hover{border-color:var(--brand);color:var(--brand);}
+.stApp button[data-testid="stBaseButton-primary"],
+.stApp button[data-testid="stBaseButton-primaryFormSubmit"]{background:var(--brand);border:1px solid var(--brand);color:#fff;}
+.stApp button[data-testid^="stBaseButton-primary"] p{color:#fff;}
+.stApp button:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
+label[data-testid="stWidgetLabel"] p{font-size:.84rem;font-weight:600;color:var(--ink2);}
+div[data-baseweb="select"]>div,div[data-baseweb="input"],div[data-baseweb="base-input"]{border-radius:12px;}
+[data-testid="stForm"]{border:0;padding:0;}
+[data-testid="stExpander"] details{border:1px solid var(--line);border-radius:14px;}
 
-/* Hero */
-.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:end;padding:6px 0 34px 0;
-  border-bottom:1px solid var(--line);margin-bottom:10px;}
-.eyebrow{font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:600;}
-.hero h1{font-family:var(--serif);font-weight:600;font-size:3.1rem;line-height:1.04;letter-spacing:-.028em;
-  margin:14px 0 16px 0;color:var(--ink);padding:0;}
-.hero h1 em{font-style:italic;font-weight:500;color:var(--navy);}
-.hero p{color:var(--ink2);font-size:1.02rem;line-height:1.65;max-width:500px;margin:0;}
-.hero-stats{display:flex;gap:34px;margin-top:28px;}
-.hero-stats .hs b{display:block;font-family:var(--serif);font-size:1.7rem;font-weight:600;letter-spacing:-.02em;color:var(--ink);}
-.hero-stats .hs span{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;}
-.shelf{display:flex;align-items:flex-end;justify-content:center;gap:4px;padding:0 14px;height:268px;
-  border-bottom:8px solid #D8D0BF;box-shadow:0 12px 16px -12px rgba(20,23,31,.28);}
-.spine{position:relative;display:flex;align-items:center;justify-content:center;color:#fff;overflow:hidden;
-  writing-mode:vertical-rl;text-orientation:mixed;font-family:var(--serif);font-weight:600;font-size:.78rem;
-  letter-spacing:.03em;padding:22px 0;border-radius:3px 3px 0 0;white-space:nowrap;
-  box-shadow:inset -3px 0 0 rgba(0,0,0,.16),inset 2px 0 0 rgba(255,255,255,.10);}
-.spine:before,.spine:after{content:"";position:absolute;left:0;right:0;height:2px;background:rgba(255,255,255,.30);}
-.spine:before{top:10px;}.spine:after{bottom:10px;}
+/* Header and navigation */
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.35rem;color:var(--ink);}
+.logo{display:inline-flex;align-items:flex-end;gap:2px;height:22px;}
+.logo i{width:6px;border-radius:2px 2px 0 0;background:var(--brand);height:22px;}
+.logo i:nth-child(2){height:17px;background:var(--amber);}
+.logo i:nth-child(3){height:20px;background:#009383;}
+.st-key-nav{border-bottom:1px solid var(--line);margin-bottom:8px;}
+.st-key-nav [role="radiogroup"]{gap:4px 28px;flex-wrap:wrap;}
+.st-key-nav label[data-baseweb="radio"]{margin:0;padding:10px 0;border-bottom:3px solid transparent;cursor:pointer;}
+.st-key-nav label[data-baseweb="radio"]>div:first-child{display:none;}
+.st-key-nav label[data-baseweb="radio"] p{font-weight:600;color:var(--muted);font-size:.94rem;}
+.st-key-nav label[data-baseweb="radio"]:has(input:checked){border-bottom-color:var(--brand);}
+.st-key-nav label[data-baseweb="radio"]:has(input:checked) p{color:var(--ink);}
+.st-key-nav label[data-baseweb="radio"]:has(input:focus-visible){outline:3px solid var(--amber);}
+.st-key-account{align-items:flex-end;}
 
-/* Section */
-.sec{margin:34px 0 14px 0;}
-.sec .eyebrow{display:block;margin-bottom:6px;}
-.sec h2{font-family:var(--serif);font-weight:600;font-size:1.65rem;letter-spacing:-.02em;margin:0;color:var(--ink);padding:0;}
-.sec p{color:var(--muted);font-size:.92rem;margin:6px 0 0 0;max-width:720px;line-height:1.55;}
+/* Onboarding */
+.welcome{background:var(--deep);border-radius:28px;padding:44px 40px 0 40px;color:#fff;overflow:hidden;min-height:580px;
+  display:flex;flex-direction:column;justify-content:space-between;}
+.welcome h1{font-family:var(--display);font-size:2.9rem;line-height:1.06;letter-spacing:-.025em;color:#fff;margin:34px 0 14px;padding:0;}
+.welcome p{color:#C9CCF2;font-size:1.02rem;line-height:1.65;max-width:420px;margin:0;}
+.welcome .brand{color:#fff;}.welcome .logo i:first-child{background:#fff;}
+.fan{display:flex;justify-content:center;align-items:flex-end;height:240px;margin-top:30px;}
+.fan .bk-cover{width:128px;flex:0 0 128px;margin:0 -12px -22px;transform-origin:bottom center;}
+.fan .bk-cover:nth-child(1){transform:rotate(-14deg) translateY(14px);}
+.fan .bk-cover:nth-child(2){transform:rotate(-7deg);z-index:1;}
+.fan .bk-cover:nth-child(3){transform:translateY(-14px);z-index:2;}
+.fan .bk-cover:nth-child(4){transform:rotate(7deg);z-index:1;}
+.fan .bk-cover:nth-child(5){transform:rotate(14deg) translateY(14px);}
+.st-key-signup{padding:48px 8px 0 28px;}
+.steps{display:flex;gap:6px;margin-bottom:10px;}
+.steps i{height:5px;width:44px;border-radius:5px;background:var(--line);}
+.steps i.on{background:var(--brand);}
+.stepno{font-size:.82rem;color:var(--muted);margin-bottom:26px;}
+.formhead h2{font-family:var(--display);font-size:2rem;letter-spacing:-.02em;margin:0 0 8px;padding:0;color:var(--ink);}
+.formhead p{color:var(--muted);line-height:1.6;margin:0 0 20px;}
+.fine{font-size:.78rem;color:var(--muted);line-height:1.55;margin-top:10px;}
 
-/* Tabs: navigasi garis bawah */
-.stTabs [data-baseweb="tab-list"]{gap:30px;border-bottom:1px solid var(--line);background:transparent;padding:0;}
-.stTabs [data-baseweb="tab"]{padding:12px 2px;height:auto;background:transparent;}
-.stTabs [data-baseweb="tab"] p{font-size:.95rem;font-weight:500;color:var(--muted);}
-.stTabs [aria-selected="true"] p{color:var(--ink);font-weight:600;}
-.stTabs [data-baseweb="tab-highlight"]{background-color:var(--gold);height:2px;}
-.stTabs [data-baseweb="tab-border"]{background-color:transparent;}
+/* Headings */
+.hello{background:var(--soft);border-radius:24px;padding:34px 38px;margin:14px 0 6px;display:flex;
+  justify-content:space-between;align-items:center;gap:30px;flex-wrap:wrap;}
+.hello h1{font-family:var(--display);font-size:2.4rem;letter-spacing:-.025em;margin:0 0 8px;padding:0;color:var(--ink);}
+.hello p{margin:0;color:var(--ink2);max-width:560px;line-height:1.6;}
+.facts{display:flex;gap:36px;}
+.facts b{display:block;font-family:var(--display);font-size:1.6rem;color:var(--ink);}
+.facts span{font-size:.8rem;color:var(--muted);}
+.head{margin:34px 0 14px;}
+.head h2{font-family:var(--display);font-size:1.55rem;letter-spacing:-.015em;margin:0;padding:0;color:var(--ink);}
+.head p{margin:4px 0 0;color:var(--muted);font-size:.92rem;max-width:700px;line-height:1.55;}
 
-/* Kartu panel (st.container(key="card-...")) */
-[class*="st-key-card"]{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px 24px;
-  box-shadow:0 1px 2px rgba(20,23,31,.03);}
-.ct{font-weight:600;font-size:.95rem;color:var(--ink);}
-.cs{color:var(--muted);font-size:.8rem;margin:2px 0 6px 0;}
-
-/* Stat strip */
-.stats{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;
-  box-shadow:0 1px 2px rgba(20,23,31,.03);}
-.stat{flex:1;padding:18px 22px;border-right:1px solid var(--line);}
-.stat:last-child{border-right:none;}
-.stat .l{font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;}
-.stat .v{font-family:var(--serif);font-size:1.95rem;font-weight:600;letter-spacing:-.02em;color:var(--ink);line-height:1.15;margin-top:6px;}
-.stat .h{font-size:.76rem;color:var(--muted);margin-top:3px;}
-.stats.sm .stat{padding:14px 18px;}.stats.sm .v{font-size:1.45rem;}
-@media (max-width:820px){.stats{flex-wrap:wrap;}.stat{flex:1 1 44%;border-bottom:1px solid var(--line);}
-  .hero{grid-template-columns:1fr;gap:28px;}.shelf{display:none;}.hero h1{font-size:2.3rem;}}
-
-/* Kartu buku */
-.bk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:30px 24px;margin-top:10px;}
-.bk-card{display:flex;flex-direction:column;transition:transform .18s ease;}
-.bk-card:hover{transform:translateY(-4px);}
-.bk-cover{position:relative;aspect-ratio:2/3;border-radius:3px 7px 7px 3px;overflow:hidden;
-  box-shadow:0 1px 1px rgba(20,23,31,.10),0 14px 22px -10px rgba(20,23,31,.38);}
-.bk-cover:after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(90deg,rgba(0,0,0,.22) 0,rgba(255,255,255,.18) 3%,rgba(0,0,0,0) 9%);}
+/* Books */
+.bk-cover{position:relative;aspect-ratio:2/3;width:100%;max-width:220px;border-radius:4px 10px 10px 4px;overflow:hidden;
+  box-shadow:0 16px 24px -14px rgba(23,23,43,.55);}
+.bk-cover:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.24),rgba(255,255,255,.16) 4%,transparent 10%);}
 .bk-ph{position:absolute;inset:0;padding:14px 12px 12px 16px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;}
-.bk-ph b{font-family:var(--serif);font-weight:600;font-size:.92rem;line-height:1.2;display:-webkit-box;
-  -webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;}
-.bk-ph span{font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;opacity:.82;border-top:1px solid rgba(255,255,255,.35);padding-top:7px;}
+.bk-ph b{font-family:var(--display);font-size:.95rem;line-height:1.2;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;}
+.bk-ph span{font-size:.68rem;opacity:.85;}
 .bk-img{position:absolute;inset:0;background-size:cover;background-position:center;}
-.bk-body{padding-top:13px;}
-.bk-no{font-size:.64rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:5px;}
-.bk-title{font-family:var(--serif);font-weight:600;font-size:.98rem;line-height:1.25;color:var(--ink);letter-spacing:-.005em;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em;}
-.bk-author{font-size:.78rem;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.bk-meta{font-size:.74rem;color:var(--ink2);margin-top:7px;display:flex;flex-wrap:wrap;gap:3px 10px;}
-.star{color:var(--gold);}
-.why{display:flex;align-items:center;gap:7px;font-size:.72rem;color:var(--ink2);font-weight:500;margin-top:10px;}
-.why i{width:7px;height:7px;border-radius:50%;display:inline-block;}
-.mbar{height:3px;background:#ECE7DC;border-radius:2px;display:flex;overflow:hidden;margin-top:7px;}
-.mbar .cf{background:var(--navy);}.mbar .ct2{background:var(--gold);}
-.msc{display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-top:6px;}
-.msc b{color:var(--ink);font-weight:600;}
-.legend{display:flex;gap:20px;font-size:.78rem;color:var(--ink2);margin:2px 0 4px 0;}
-.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle;}
+.bk-title{font-weight:700;font-size:.9rem;line-height:1.35;margin-top:12px;min-height:2.7em;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.bk-author,.bk-meta{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bk-meta{margin-top:4px;}.star{color:var(--amber);}
+.bk-why{font-size:.74rem;font-weight:600;color:var(--brand);margin-top:6px;}
+[class*="st-key-act"]{flex-direction:row;flex-wrap:wrap;gap:6px;margin-bottom:18px;}
+[class*="st-key-act"]>div{width:auto!important;flex:0 0 auto;}
+[class*="st-key-act"] button{min-height:1.9rem!important;padding:2px 12px;}
+[class*="st-key-act"] button p{font-size:.76rem;}
 
-/* Buku acuan */
-.seed{display:flex;gap:24px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;
-  box-shadow:0 1px 2px rgba(20,23,31,.03);margin-bottom:14px;}
-.seed .bk-cover{width:112px;flex:0 0 112px;}
-.seed h3{font-family:var(--serif);font-weight:600;font-size:1.55rem;line-height:1.15;letter-spacing:-.02em;margin:8px 0 4px 0;padding:0;color:var(--ink);}
-.seed .au{color:var(--ink2);font-size:.95rem;margin-bottom:12px;}
-.tag{display:inline-block;border:1px solid var(--line);color:var(--ink2);font-size:.72rem;font-weight:500;
-  padding:3px 11px;border-radius:999px;margin:0 6px 6px 0;background:#FBFAF7;}
+.feature{display:flex;gap:26px;align-items:center;background:var(--soft);border-radius:20px;padding:24px;margin:6px 0;}
+.feature .bk-cover{width:120px;flex:0 0 120px;}
+.feature h3{font-family:var(--display);font-size:1.6rem;line-height:1.18;margin:0 0 4px;padding:0;color:var(--ink);}
+.feature p{margin:0 0 6px;color:var(--ink2);}
 
-/* Callout */
-.note{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:12px;
-  padding:14px 18px;font-size:.92rem;color:var(--ink2);line-height:1.55;margin-bottom:14px;}
-.note b{color:var(--ink);}.note.warn{border-left-color:var(--clay);}
+/* Panels, stats, ranked lists */
+[class*="st-key-panel"]{border:1px solid var(--line);border-radius:18px;padding:20px 22px;}
+.pt{font-weight:700;font-size:.98rem;color:var(--ink);}.ps{font-size:.8rem;color:var(--muted);margin-top:2px;}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:6px 0 10px;}
+.stat{background:var(--soft);border-radius:16px;padding:16px 18px;}
+.stat .l{font-size:.8rem;font-weight:600;color:var(--muted);}
+.stat .v{font-family:var(--display);font-size:1.75rem;font-weight:700;color:var(--ink);line-height:1.2;margin-top:4px;}
+.stat .h{font-size:.76rem;color:var(--muted);}
+.row{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);}
+.row:last-child{border:0;}
+.row .n{font-family:var(--display);font-weight:700;color:var(--brand);width:20px;}
+.row .m{flex:1;min-width:0;}
+.row .t{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.row .s{font-size:.75rem;color:var(--muted);}
+.row .val{font-size:.82rem;font-weight:600;color:var(--ink2);}
+.note{background:#FFF7E6;border-radius:14px;padding:14px 18px;font-size:.9rem;line-height:1.6;color:#4D3A0B;margin:10px 0;}
+.empty{border:1.5px dashed #D6D7E4;border-radius:18px;padding:40px;text-align:center;color:var(--muted);margin:10px 0 14px;}
+.empty b{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:4px;}
+.foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem;}
 
-/* Daftar peringkat */
-.rl{margin-top:8px;}
-.rl-row{display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #F0ECE3;}
-.rl-row:last-child{border-bottom:none;}
-.rl-n{font-family:var(--serif);font-size:1.15rem;font-weight:600;color:var(--gold);width:22px;text-align:center;}
-.rl-main{flex:1;min-width:0;}
-.rl-t{font-size:.86rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.rl-s{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.rl-bar{height:3px;background:#EFEBE1;border-radius:2px;margin-top:6px;}
-.rl-bar i{display:block;height:100%;border-radius:2px;background:var(--navy);}
-.rl-v{font-size:.8rem;font-weight:600;color:var(--ink2);min-width:46px;text-align:right;}
-
-/* Widget Streamlit */
-label[data-testid="stWidgetLabel"] p{font-size:.8rem;font-weight:600;color:var(--ink2);}
-div[data-baseweb="select"]>div,div[data-baseweb="input"]>div,div[data-baseweb="base-input"]{border-radius:10px;}
-div[data-testid="stExpander"]{border:1px solid var(--line);border-radius:12px;background:var(--surface);}
-div[data-testid="stExpander"] summary p{font-weight:600;font-size:.9rem;}
-.foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:.78rem;
-  display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;}
+@media (max-width:760px){
+  .block-container,[data-testid="stMainBlockContainer"]{padding:1rem 1rem 3rem;}
+  .welcome{min-height:0;padding:28px 24px 0;}.welcome h1{font-size:2.1rem;}
+  .st-key-signup{padding:16px 0 0;}
+  .hello{padding:24px;}.hello h1{font-size:1.8rem;}
+  [class*="st-key-shelf"] [data-testid="stHorizontalBlock"]{flex-direction:row;flex-wrap:wrap;}
+  [class*="st-key-shelf"] [data-testid="stColumn"]{min-width:calc(50% - 12px)!important;flex:0 0 calc(50% - 12px)!important;}
+  .fan{display:none;}.welcome{padding-bottom:28px;}
+}
 </style>
 """
-st.markdown(re.sub(r"\n\s*\n", "\n", CSS), unsafe_allow_html=True)
 
 
 # =====================================================================
-# HELPER
+# HELPERS
 # =====================================================================
-def plot(fig):
-    """Kompatibel lintas versi Streamlit (use_container_width -> width='stretch')."""
-    kw = {"config": {"displayModeBar": False}}
-    try:
-        st.plotly_chart(fig, width="stretch", **kw)
-    except TypeError:
-        st.plotly_chart(fig, use_container_width=True, **kw)
+def md(content: str):
+    st.markdown(content, unsafe_allow_html=True)
 
 
-def show_df(df, **kw):
-    try:
-        st.dataframe(df, width="stretch", hide_index=True, **kw)
-    except TypeError:
-        st.dataframe(df, use_container_width=True, hide_index=True, **kw)
-
-
-def style_fig(fig, height=320):
-    fig.update_layout(
-        template="plotly_white",
-        height=height,
-        margin=dict(l=4, r=4, t=14, b=4),
-        font=dict(family="Inter, sans-serif", size=12, color="#3D4452"),
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
-        colorway=COUNTRY_COLORS,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=11)),
-        hoverlabel=dict(bgcolor="#14171F", font=dict(color="#FFFFFF", family="Inter, sans-serif", size=12),
-                        bordercolor="#14171F"),
-    )
-    fig.update_xaxes(showgrid=False, linecolor="#E6E1D7", zeroline=False, ticks="outside", tickcolor="#E6E1D7")
-    fig.update_yaxes(gridcolor="#EFEBE1", zeroline=False, linecolor="rgba(0,0,0,0)")
-    return fig
+def esc(x) -> str:
+    # '$' di-escape agar Streamlit tidak membacanya sebagai rumus LaTeX
+    return html.escape(str(x), quote=True).replace("$", "&#36;")
 
 
 def fmt(n) -> str:
@@ -228,550 +203,571 @@ def short(text, n: int = 40) -> str:
     return textwrap.shorten(str(text), width=n, placeholder="…")
 
 
-def esc(x) -> str:
-    return html.escape(str(x), quote=True)
+def clean_name(raw: str) -> str:
+    """Hanya huruf, angka, spasi, titik, apostrof, dan tanda hubung."""
+    name = re.sub(r"[^\w .'\-]|_", "", str(raw))
+    return re.sub(r"\s+", " ", name).strip()[:30]
 
 
-def section(eyebrow: str, title: str, sub: str = ""):
-    st.markdown(
-        f'<div class="sec"><span class="eyebrow">{esc(eyebrow)}</span><h2>{esc(title)}</h2>'
-        + (f"<p>{sub}</p>" if sub else "") + "</div>",
-        unsafe_allow_html=True,
-    )
+def country_label(c: str) -> str:
+    if c == "other":
+        return "Other country"
+    return "USA" if c == "usa" else pretty_country(c)
 
 
-def card_title(title: str, sub: str = ""):
-    st.markdown(f'<div class="ct">{esc(title)}</div>' + (f'<div class="cs">{sub}</div>' if sub else ""),
-                unsafe_allow_html=True)
+def heading(title: str, sub: str = ""):
+    md(f'<div class="head"><h2>{esc(title)}</h2>' + (f"<p>{esc(sub)}</p>" if sub else "") + "</div>")
 
 
-def stats_strip(items, small=False) -> str:
-    """items: [(label, value, hint)] -> strip statistik satu baris."""
-    cells = "".join(
-        f'<div class="stat"><div class="l">{esc(l)}</div><div class="v">{v}</div>'
-        + (f'<div class="h">{h}</div>' if h else "") + "</div>"
-        for l, v, h in items
-    )
-    return f'<div class="stats{" sm" if small else ""}">{cells}</div>'
+def panel_title(title: str, sub: str = ""):
+    md(f'<div class="pt">{esc(title)}</div>' + (f'<div class="ps">{esc(sub)}</div>' if sub else ""))
 
 
-def rank_list(rows, color=NAVY) -> str:
-    """rows: [(judul, subjudul, nilai, teks_nilai)]"""
-    mx = max((r[2] for r in rows), default=1) or 1
-    out = ['<div class="rl">']
-    for i, (t, s, v, vt) in enumerate(rows, 1):
-        out.append(
-            f'<div class="rl-row"><div class="rl-n">{i}</div><div class="rl-main">'
-            f'<div class="rl-t">{esc(t)}</div>' + (f'<div class="rl-s">{esc(s)}</div>' if s else "")
-            + f'<div class="rl-bar"><i style="width:{100 * v / mx:.1f}%;background:{color}"></i></div></div>'
-            f'<div class="rl-v">{vt}</div></div>'
-        )
-    out.append("</div>")
-    return "".join(out)
+def stats_grid(items):
+    md('<div class="stats">' + "".join(
+        f'<div class="stat"><div class="l">{esc(l)}</div><div class="v">{esc(v)}</div>'
+        f'<div class="h">{esc(h)}</div></div>' for l, v, h in items) + "</div>")
 
 
-def title_color(title: str) -> str:
-    return COVER_COLORS[zlib.crc32(str(title).encode("utf-8")) % len(COVER_COLORS)]
+def ranked_list(rows):
+    """rows: [(title, subtitle, value_text)]"""
+    md("<div>" + "".join(
+        f'<div class="row"><div class="n">{i}</div><div class="m"><div class="t">{esc(t)}</div>'
+        + (f'<div class="s">{esc(s)}</div>' if s else "") + f'</div><div class="val">{esc(v)}</div></div>'
+        for i, (t, s, v) in enumerate(rows, 1)) + "</div>")
 
 
-def cover_html(title, author, url, overlay="", width_style="") -> str:
-    """Sampul: gambar asli bila ada; jika gagal dimuat, sampul tipografis yang dibuat dari judul."""
+def cover_html(title, author, url) -> str:
+    """Sampul asli bila ada; di bawahnya sampul tipografis sebagai cadangan."""
     url = str(url or "").strip().replace("http://", "https://")
     img = f'<div class="bk-img" style="background-image:url(\'{esc(url)}\')"></div>' if url else ""
-    ph = (f'<div class="bk-ph"><b>{esc(short(title, 70))}</b><span>{esc(short(author, 28))}</span></div>')
-    return (f'<div class="bk-cover" style="background:{title_color(title)};{width_style}">{ph}{img}{overlay}</div>')
+    color = COVER_COLORS[zlib.crc32(str(title).encode("utf-8")) % len(COVER_COLORS)]
+    return (f'<div class="bk-cover" style="background:{color}"><div class="bk-ph">'
+            f'<b>{esc(short(title, 60))}</b><span>{esc(short(author, 26))}</span></div>{img}</div>')
 
 
-def book_cards(df: pd.DataFrame, kind: str = "plain") -> str:
-    """Grid kartu buku. kind: plain | rec (hybrid) | cold (pengguna baru). HTML satu baris (anti code-block)."""
-    parts = ['<div class="bk-grid">']
-    mx = float(df["Hybrid_Score"].max()) if (kind == "rec" and len(df)) else 1.0
-    for r in df.itertuples(index=False):
-        d = r._asdict()
-        overlay = ""
-        no = (f'<div class="bk-no">No. {int(d["Rank"])}</div>'
-              if kind in ("rec", "cold") and "Rank" in d else "")
-        meta = []
-        if pd.notna(d.get("Avg_Rating")):
-            meta.append(f'<span><span class="star">★</span> {float(d["Avg_Rating"]):.1f}</span>')
-        if pd.notna(d.get("Read_Count")):
-            meta.append(f'<span>{fmt(d["Read_Count"])} pembaca</span>')
-        if pd.notna(d.get("Year_Of_Publication")) and kind == "plain":
-            meta.append(f'<span>{int(d["Year_Of_Publication"])}</span>')
-        extra = ""
-        if kind == "rec":
-            cf_dom = d["CF_Contrib"] >= d["Content_Contrib"]
-            why = ("Sering dibaca bersama", NAVY) if cf_dom else ("Mirip secara konten", GOLD)
-            w_cf = 100 * d["CF_Contrib"] / mx if mx else 0
-            w_ct = 100 * d["Content_Contrib"] / mx if mx else 0
-            extra = (f'<div class="why"><i style="background:{why[1]}"></i>{why[0]}</div>'
-                     f'<div class="mbar"><div class="cf" style="width:{w_cf:.1f}%"></div>'
-                     f'<div class="ct2" style="width:{w_ct:.1f}%"></div></div>'
-                     f'<div class="msc"><span>Skor hybrid</span><b>{d["Hybrid_Score"]:.3f}</b></div>')
-        elif kind == "cold":
-            club = d.get("Source") == "Klaster"
-            extra = (f'<div class="why"><i style="background:{SAGE if club else MIST}"></i>'
-                     f'{"Favorit klaster" if club else "Populer global"}</div>'
-                     f'<div class="msc"><span>{fmt(d.get("N_Rating", 0))} rating</span>'
-                     f'<b>★ {float(d.get("Mean_Rating", 0)):.1f}</b></div>')
-        parts.append(
-            '<div class="bk-card">' + cover_html(d["Book_Title"], d["Book_Author"], d.get("Image_URL_M", ""), overlay)
-            + '<div class="bk-body">' + no
-            + f'<div class="bk-title" title="{esc(d["Book_Title"])}">{esc(d["Book_Title"])}</div>'
-            + f'<div class="bk-author">{esc(d["Book_Author"])}</div>'
-            + (f'<div class="bk-meta">{"".join(meta)}</div>' if meta and kind != "cold" else "")
-            + extra + "</div></div>"
-        )
-    parts.append("</div>")
-    return "".join(parts)
+# ---------------- actions (callbacks) ----------------
+def toggle_save(isbn: str):
+    saved = st.session_state.saved
+    if isbn in saved:
+        saved.remove(isbn)
+        st.toast("Removed from My Shelf")
+    else:
+        saved.append(isbn)
+        st.toast("Saved to My Shelf")
 
 
-def spines_html(df: pd.DataFrame, n: int = 10) -> str:
-    out = ['<div class="shelf">']
-    for t in df.head(n)["Book_Title"]:
-        h = zlib.crc32(("h" + t).encode()) % 60 + 196
-        w = zlib.crc32(("w" + t).encode()) % 16 + 38
-        out.append(f'<div class="spine" style="height:{h}px;width:{w}px;background:{title_color(t)}">{esc(short(t, 24))}</div>')
-    out.append("</div>")
-    return "".join(out)
+def open_similar(isbn: str):
+    st.session_state.seed = isbn
+    st.session_state.page = "Similar Books"
 
 
-@st.cache_resource(show_spinner="Memuat model & data …")
+def go_to(page: str):
+    st.session_state.page = page
+
+
+def edit_profile():
+    st.session_state.onboarded = False
+    st.session_state.step = 1
+
+
+def sign_out():
+    for key in list(st.session_state.keys()):
+        del st.session_state[key]
+
+
+def shelf(df: pd.DataFrame, key: str, why=None, cols: int = 6):
+    """Grid buku dengan tombol Save dan Similar. why: fungsi(row) -> alasan singkat."""
+    rows = df.to_dict("records")
+    with st.container(key=f"shelf-{key}"):
+        for start in range(0, len(rows), cols):
+            for col, r in zip(st.columns(cols, gap="medium"), rows[start:start + cols]):
+                meta = []
+                if pd.notna(r.get("Avg_Rating")):
+                    meta.append(f'<span class="star">★</span> {float(r["Avg_Rating"]):.1f}')
+                if pd.notna(r.get("Read_Count")):
+                    meta.append(f'{fmt(r["Read_Count"])} readers')
+                with col:
+                    md(cover_html(r["Book_Title"], r["Book_Author"], r.get("Image_URL_M", ""))
+                       + f'<div class="bk-title" title="{esc(r["Book_Title"])}">{esc(r["Book_Title"])}</div>'
+                       + f'<div class="bk-author">{esc(r["Book_Author"])}</div>'
+                       + f'<div class="bk-meta">{"&nbsp;&nbsp; ".join(meta)}</div>'
+                       + (f'<div class="bk-why">{esc(why(r))}</div>' if why else ""))
+                    isbn = r["ISBN"]
+                    with st.container(key=f"act-{key}-{isbn}"):
+                        st.button("Saved ✓" if isbn in st.session_state.saved else "Save",
+                                  key=f"save-{key}-{isbn}", on_click=toggle_save, args=(isbn,))
+                        st.button("Similar", key=f"sim-{key}-{isbn}", on_click=open_similar, args=(isbn,))
+
+
+def plot(fig, height=300):
+    fig.update_layout(
+        template="plotly_white", height=height, margin=dict(l=4, r=4, t=16, b=4),
+        font=dict(family="Plus Jakarta Sans, sans-serif", size=12, color="#46475E"),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", bargap=0.3,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        hoverlabel=dict(bgcolor=INK, bordercolor=INK, font=dict(color="#fff")),
+    )
+    fig.update_xaxes(showgrid=False, zeroline=False, linecolor="#D6D7E4")
+    fig.update_yaxes(gridcolor="#EEEEF4", zeroline=False)
+    st.plotly_chart(fig, config={"displayModeBar": False})
+
+
+# =====================================================================
+# DATA & SESSION
+# =====================================================================
+@st.cache_resource(show_spinner="Opening the library…")
 def get_art():
     return load_artifacts(ART_DIR)
 
 
-# =====================================================================
-# LOAD
-# =====================================================================
+md(re.sub(r"\n\s*\n", "\n", CSS))
+
 if not (ART_DIR / "config.json").exists():
-    st.error(
-        "Folder `artifacts/` belum ada. Jalankan notebook `Hybrid_Method_Book_Ratings.ipynb` "
-        "sampai bagian *Ekspor artefak*, lalu commit folder `artifacts/` ke repo."
-    )
+    st.error("Folder `artifacts/` belum ada. Jalankan notebook sampai bagian *Ekspor artefak*, lalu coba lagi.")
     st.stop()
 
 art = get_art()
 books = art.books.copy()
 books["Year_Of_Publication"] = pd.to_numeric(books["Year_Of_Publication"], errors="coerce")
-stats = art.config["stats"]
-params = art.config["params"]
-cold = art.cold
-T = art.tables
-books_by_isbn = books.set_index("ISBN")
+by_isbn = books.set_index("ISBN", drop=False)
+popular = books.sort_values("Read_Count", ascending=False)
+stats, params, cold, T = art.config["stats"], art.config["params"], art.cold, art.tables
+# Metode CF bawaan dipilih dari skor pengguna tuning (bukan pengguna uji)
+BEST_CF = max(art.opt_alpha, key=lambda c: art.opt_alpha[c]["hit_tune"])
+COUNTRIES = list(cold["country_top"]) + ["other"]
+
+for k, v in {"onboarded": False, "step": 1, "saved": [], "page": PAGES[0],
+             "profile": {"name": "", "age": 22, "country": COUNTRIES[0], "favorites": []}}.items():
+    st.session_state.setdefault(k, v)
+profile = st.session_state.profile
+
+
+def book_label(isbn: str) -> str:
+    return f"{by_isbn.at[isbn, 'Book_Title']} — {by_isbn.at[isbn, 'Book_Author']}"
+
+
+def logo_html() -> str:
+    return '<div class="brand"><span class="logo"><i></i><i></i><i></i></span>BookMatch</div>'
+
 
 # =====================================================================
-# HEADER + HERO
+# ONBOARDING (kunjungan pertama)
 # =====================================================================
-st.markdown(
-    '<div class="topbar"><div class="brand">Bookmatch<i></i></div>'
-    '<div class="topmeta">Book-Crossing · Hybrid Recommender</div></div>',
-    unsafe_allow_html=True,
-)
-hero_stats = [
-    (fmt(stats["catalog_books"]), "Buku"),
-    (fmt(stats["positive_ratings"]), "Rating eksplisit"),
-    (fmt(stats["active_users"]), "Pembaca aktif"),
-]
-st.markdown(
-    '<div class="hero"><div>'
-    '<span class="eyebrow">Sistem rekomendasi buku</span>'
-    "<h1>Temukan bacaan berikutnya yang <em>benar-benar</em> cocok.</h1>"
-    "<p>Memadukan kemiripan isi buku dengan kebiasaan membaca ribuan pembaca lain, "
-    "dan tetap memberi saran yang relevan bahkan untuk pengguna yang baru bergabung.</p>"
-    '<div class="hero-stats">'
-    + "".join(f'<div class="hs"><b>{v}</b><span>{l}</span></div>' for v, l in hero_stats)
-    + "</div></div>" + spines_html(books.sort_values("Read_Count", ascending=False)) + "</div>",
-    unsafe_allow_html=True,
-)
+def step_header(step: int, title: str, sub: str):
+    bars = "".join(f'<i class="{"on" if i <= step else ""}"></i>' for i in (1, 2, 3))
+    md(f'<div class="steps">{bars}</div><div class="stepno">Step {step} of 3</div>'
+       f'<div class="formhead"><h2>{esc(title)}</h2><p>{esc(sub)}</p></div>')
 
-tab_over, tab_cat, tab_rec, tab_new, tab_eval = st.tabs(
-    ["Ringkasan", "Katalog", "Rekomendasi", "Pengguna Baru", "Evaluasi"]
-)
 
-# =====================================================================
-# TAB 1 — RINGKASAN
-# =====================================================================
-with tab_over:
-    section("Gambaran data", "Dataset dalam angka",
-            "Ringkasan cakupan data yang dipakai model setelah penyaringan pengguna aktif dan buku populer.")
-    st.markdown(stats_strip([
-        ("Pengguna terdaftar", fmt(stats["total_users"]), "seluruh dataset"),
-        ("Pengguna aktif", fmt(stats["active_users"]), f"≥ {params['min_user_ratings']} interaksi"),
-        ("Buku di katalog", fmt(stats["catalog_books"]), f"≥ {params['min_book_ratings']} interaksi"),
-        ("Rata-rata rating", f"{stats['mean_rating']:.2f}", "skala 1–10, eksplisit"),
-        ("Sparsity", f"{100 * stats['sparsity']:.2f}%", "matriks pengguna × buku"),
-    ]), unsafe_allow_html=True)
+def finish_onboarding():
+    st.session_state.onboarded = True
+    st.session_state.page = PAGES[0]
+    st.rerun()
 
-    st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
-    c1, c2 = st.columns(2, gap="medium")
-    with c1:
-        with st.container(key="card-rating"):
-            card_title("Distribusi rating", "Abu-abu = interaksi implisit (rating 0)")
-            rd = T["rating_dist"]
-            fig = go.Figure(go.Bar(x=rd["Rating"], y=rd["Count"],
-                                   marker_color=[MIST if r == 0 else NAVY for r in rd["Rating"]],
-                                   hovertemplate="Rating %{x}<br>%{y:,} interaksi<extra></extra>"))
-            fig.update_xaxes(dtick=1)
-            plot(style_fig(fig, 270))
-    with c2:
-        with st.container(key="card-age"):
-            card_title("Profil usia pembaca", "Sebaran pengguna per kelompok usia")
-            ad = T["age_dist"].copy()
-            ad["Kelompok"] = pd.cut(ad["Age"], bins=[0, 12, 17, 24, 34, 44, 54, 64, 100],
-                                    labels=["≤12", "13–17", "18–24", "25–34", "35–44", "45–54", "55–64", "65+"])
-            ad = ad.groupby("Kelompok", observed=True)["Count"].sum().reset_index()
-            fig = go.Figure(go.Bar(x=ad["Kelompok"].astype(str), y=ad["Count"], marker_color=SAGE,
-                                   hovertemplate="%{x}<br>%{y:,} pengguna<extra></extra>"))
-            plot(style_fig(fig, 270))
 
-    section("Sorotan", "Paling disukai pembaca",
-            "Buku dengan rata-rata rating tertinggi di antara buku yang cukup banyak dinilai.")
-    thr = max(5, int(books["Rating_Count"].median()))
-    fav = books[books["Rating_Count"] >= thr].nlargest(6, ["Avg_Rating", "Rating_Count"])
-    st.markdown(book_cards(fav), unsafe_allow_html=True)
+def onboarding():
+    left, right = st.columns([1.05, 1], gap="large")
+    with left:
+        fan = "".join(cover_html(r.Book_Title, r.Book_Author, r.Image_URL_M)
+                      for r in popular.head(5).itertuples())
+        md('<div class="welcome"><div>' + logo_html()
+           + "<h1>Your next favourite book starts here.</h1>"
+           + f"<p>Rekomendasi dari {fmt(stats['catalog_books'])} judul, disesuaikan dengan profil dan "
+             "selera baca kamu.</p></div>"
+           + f'<div class="fan">{fan}</div></div>')
 
-    section("Peringkat", "Yang paling banyak dibaca")
-    l1, l2, l3 = st.columns(3, gap="medium")
-    with l1:
-        with st.container(key="card-top-books"):
-            card_title("Buku terpopuler", "Berdasarkan jumlah interaksi")
-            tb = books.nlargest(8, "Read_Count")
-            st.markdown(rank_list([(r.Book_Title, r.Book_Author, r.Read_Count, fmt(r.Read_Count))
-                                   for r in tb.itertuples()]), unsafe_allow_html=True)
-    with l2:
-        with st.container(key="card-top-authors"):
-            card_title("Penulis terpopuler", "Total interaksi seluruh bukunya")
-            ta = books.groupby("Book_Author")["Read_Count"].sum().nlargest(8)
-            st.markdown(rank_list([(a, "", v, fmt(v)) for a, v in ta.items()], GOLD), unsafe_allow_html=True)
-    with l3:
-        with st.container(key="card-top-countries"):
-            card_title("Negara asal pembaca", "Jumlah pengguna terdaftar")
-            tc = T["country_dist"].head(8)
-            st.markdown(rank_list([(pretty_country(c), "", n, fmt(n)) for c, n in zip(tc["Country"], tc["Count"])],
-                                  SAGE), unsafe_allow_html=True)
+    with right, st.container(key="signup"):
+        step = st.session_state.step
+        if step == 1:
+            step_header(1, "Welcome! What's your name?", "Kami pakai namamu untuk menyapa di halaman utama.")
+            with st.form("step1"):
+                name = st.text_input("Your name", value="" if profile["name"] == "Guest" else profile["name"], placeholder="e.g. Asti Pratiwi",
+                                     max_chars=30)
+                go = st.form_submit_button("Continue", type="primary")
+            if go:
+                if clean_name(name):
+                    profile["name"] = clean_name(name)
+                    st.session_state.step = 2
+                    st.rerun()
+                else:
+                    st.error("Isi namamu dulu untuk melanjutkan.")
+            if st.button("Browse as guest"):
+                profile["name"] = "Guest"
+                finish_onboarding()
+            md('<div class="fine">Tanpa password. Profil hanya tersimpan selama sesi ini dan hilang jika '
+               "halaman dimuat ulang.</div>")
+
+        elif step == 2:
+            step_header(2, f"Nice to meet you, {profile['name']}.",
+                        "Usia dan negara membantu kami mencari pembaca dengan profil yang mirip.")
+            with st.form("step2"):
+                age = st.number_input("Age", 5, 100, int(profile["age"]))
+                country = st.selectbox("Country", COUNTRIES, index=COUNTRIES.index(profile["country"]),
+                                       format_func=country_label)
+                back_col, next_col = st.columns([1, 2])
+                # Tombol utama dideklarasikan lebih dulu agar Enter = Continue
+                go = next_col.form_submit_button("Continue", type="primary")
+                back = back_col.form_submit_button("Back")
+            if go or back:
+                profile.update(age=int(age), country=country)
+                st.session_state.step = 3 if go else 1
+                st.rerun()
+
+        else:
+            step_header(3, "Pick books you already love.",
+                        f"Opsional, maksimal {MAX_FAVORITES} buku. Makin tepat pilihanmu, makin personal hasilnya.")
+            options = popular["ISBN"].head(1500).tolist()
+            options += [i for i in profile["favorites"] if i not in options]
+            with st.form("step3"):
+                favs = st.multiselect("Favourite books", options, default=profile["favorites"],
+                                      format_func=book_label, max_selections=MAX_FAVORITES,
+                                      placeholder="Search by title or author")
+                back_col, next_col = st.columns([1, 2])
+                go = next_col.form_submit_button("Show my recommendations", type="primary")
+                back = back_col.form_submit_button("Back")
+            if go or back:
+                profile["favorites"] = list(favs)
+                if go:
+                    finish_onboarding()
+                st.session_state.step = 2
+                st.rerun()
+
 
 # =====================================================================
-# TAB 2 — KATALOG
+# PAGE: FOR YOU
 # =====================================================================
-with tab_cat:
-    section("Katalog", "Jelajahi koleksi",
-            "Cari berdasarkan judul, penulis, atau penerbit, lalu urutkan sesuai kebutuhan.")
-    with st.container(key="card-filter"):
-        f1, f2, f3, f4 = st.columns([3, 1.5, 1.6, 1.1])
-        q = f1.text_input("Pencarian", placeholder="mis. grisham, penguin, murder …")
-        sort_by = f2.selectbox("Urutkan", ["Terpopuler", "Rating tertinggi", "Terbaru", "Judul A–Z"])
-        min_reads = f3.slider("Minimal interaksi", 0, int(max(books["Read_Count"].max(), 1)), 0)
-        view = f4.radio("Tampilan", ["Kartu", "Tabel"], horizontal=True)
+def page_for_you():
+    favs = [i for i in profile["favorites"] if i in by_isbn.index]
+    picks = recommend_coldstart(art, profile["age"], profile["country"], top_n=12 + len(favs))
+    cluster = int(picks["Cluster"].iloc[0])
+    peers = T["cluster_profiles"].set_index("Cluster").loc[cluster]
+    picks = picks[~picks["ISBN"].isin(favs)].head(12)
+    guest = profile["name"] == "Guest"
+
+    facts = [(fmt(peers["Jumlah_User"]), "readers like you"),
+             (str(len(favs)), "favourite books"),
+             (str(len(st.session_state.saved)), "saved to shelf")]
+    intro = ("Kamu sedang menjelajah sebagai tamu. Buat profil lewat menu di kanan atas agar hasilnya lebih personal."
+             if guest else
+             f"Pilihan ini disusun untuk pembaca usia {profile['age']} dari "
+             f"{country_label(profile['country'])}, ditambah buku favoritmu.")
+    md(f'<div class="hello"><div><h1>{"Hello there" if guest else "Hello, " + esc(profile["name"])} 👋</h1>'
+       f"<p>{esc(intro)}</p></div><div class='facts'>"
+       + "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in facts) + "</div></div>")
+
+    heading("Picked for readers like you",
+            "Buku yang paling diminati kelompok pembaca dengan usia dan negara yang mirip denganmu.")
+    shelf(picks, "picks")
+
+    for n, isbn in enumerate(favs[:3]):
+        similar = recommend_similar(art, isbn, cf_type=BEST_CF, top_n=6 + len(favs))
+        similar = similar[~similar["ISBN"].isin(favs)].head(6)
+        heading(f"Because you liked {short(by_isbn.at[isbn, 'Book_Title'], 48)}",
+                "Gabungan kemiripan isi buku dan kebiasaan pembaca lain.")
+        shelf(similar, f"because{n}")
+
+    heading("Popular with all readers", "Paling banyak dibaca di seluruh koleksi.")
+    shelf(popular.head(6), "popular")
+
+
+# =====================================================================
+# PAGE: DISCOVER
+# =====================================================================
+def reset_catalog_page():
+    st.session_state.catalog_page = 1
+
+
+def turn_page(delta: int):
+    st.session_state.catalog_page += delta
+
+
+def page_discover():
+    heading("Discover", "Cari judul, penulis, atau penerbit di seluruh koleksi.")
+    c1, c2, c3, c4 = st.columns([3, 1.4, 1.2, 1])
+    q = c1.text_input("Search", placeholder="Try “Grisham” or “Harry Potter”", on_change=reset_catalog_page)
+    sort_by = c2.selectbox("Sort by", ["Most popular", "Highest rated", "Newest", "Title A–Z"],
+                           on_change=reset_catalog_page)
+    min_ratings = c3.selectbox("Minimum ratings", [0, 5, 10, 25, 50], on_change=reset_catalog_page)
+    view = c4.radio("View", ["Grid", "Table"], horizontal=True, on_change=reset_catalog_page)
 
     df = books
     if q.strip():
-        pat = q.strip()
-        mask = (df["Book_Title"].str.contains(pat, case=False, regex=False)
-                | df["Book_Author"].str.contains(pat, case=False, regex=False)
-                | df["Publisher"].str.contains(pat, case=False, regex=False))
+        mask = np.zeros(len(df), dtype=bool)
+        for col in ("Book_Title", "Book_Author", "Publisher"):
+            mask |= df[col].str.contains(q.strip(), case=False, regex=False, na=False).to_numpy()
         df = df[mask]
-    df = df[df["Read_Count"] >= min_reads]
-    if sort_by == "Terpopuler":
+    df = df[df["Rating_Count"] >= min_ratings]
+    if sort_by == "Most popular":
         df = df.sort_values("Read_Count", ascending=False)
-    elif sort_by == "Rating tertinggi":
+    elif sort_by == "Highest rated":
         df = df.sort_values(["Avg_Rating", "Rating_Count"], ascending=False, na_position="last")
-    elif sort_by == "Terbaru":
+    elif sort_by == "Newest":
         df = df.sort_values("Year_Of_Publication", ascending=False, na_position="last")
     else:
         df = df.sort_values("Book_Title", key=lambda s: s.str.lower())
 
-    page_size = 12 if view == "Kartu" else 25
-    n_pages = max(1, int(np.ceil(len(df) / page_size)))
-    st.markdown(f'<div class="cs" style="margin-top:14px">Menampilkan <b>{fmt(len(df))}</b> '
-                f'dari {fmt(len(books))} buku</div>', unsafe_allow_html=True)
-    if len(df) == 0:
-        st.markdown('<div class="note">Tidak ada buku yang cocok dengan filter. Coba kata kunci lain.</div>',
-                    unsafe_allow_html=True)
+    if df.empty:
+        md('<div class="empty"><b>No books found</b>Coba kata kunci lain atau turunkan minimum ratings.</div>')
+        return
+
+    size = 18 if view == "Grid" else 25
+    n_pages = int(np.ceil(len(df) / size))
+    st.session_state.setdefault("catalog_page", 1)
+    page = min(max(st.session_state.catalog_page, 1), n_pages)
+    st.session_state.catalog_page = page
+    st.caption(f"{fmt(len(df))} books found. Page {fmt(page)} of {fmt(n_pages)}.")
+    chunk = df.iloc[(page - 1) * size: page * size]
+
+    if view == "Grid":
+        shelf(chunk, "catalog")
     else:
-        page = st.number_input("Halaman", 1, n_pages, 1) if n_pages > 1 else 1
-        chunk = df.iloc[(page - 1) * page_size: page * page_size]
-        if view == "Kartu":
-            st.markdown(book_cards(chunk), unsafe_allow_html=True)
-        else:
-            tbl = chunk[["Image_URL_M", "Book_Title", "Book_Author", "Publisher", "Year_Of_Publication",
-                         "Read_Count", "Avg_Rating"]].copy()
-            tbl["Image_URL_M"] = tbl["Image_URL_M"].str.replace("http://", "https://", regex=False)
-            show_df(tbl, column_config={
-                "Image_URL_M": st.column_config.ImageColumn("Sampul", width="small"),
-                "Book_Title": "Judul", "Book_Author": "Penulis", "Publisher": "Penerbit",
-                "Year_Of_Publication": st.column_config.NumberColumn("Tahun", format="%d"),
-                "Read_Count": st.column_config.NumberColumn("Pembaca", format="%d"),
-                "Avg_Rating": st.column_config.ProgressColumn("Rating", min_value=0, max_value=10, format="%.1f"),
-            })
+        tbl = chunk[["Image_URL_M", "Book_Title", "Book_Author", "Publisher", "Year_Of_Publication",
+                     "Read_Count", "Avg_Rating"]].copy()
+        tbl["Image_URL_M"] = tbl["Image_URL_M"].str.replace("http://", "https://", regex=False)
+        st.dataframe(tbl, hide_index=True, column_config={
+            "Image_URL_M": st.column_config.ImageColumn("Cover", width="small"),
+            "Book_Title": "Title", "Book_Author": "Author", "Publisher": "Publisher",
+            "Year_Of_Publication": st.column_config.NumberColumn("Year", format="%d"),
+            "Read_Count": st.column_config.NumberColumn("Readers", format="%d"),
+            "Avg_Rating": st.column_config.ProgressColumn("Rating", min_value=0, max_value=10, format="%.1f"),
+        })
+
+    prev_col, _, next_col = st.columns([1, 4, 1])
+    prev_col.button("Previous", disabled=page <= 1, on_click=turn_page, args=(-1,))
+    next_col.button("Next page", disabled=page >= n_pages, on_click=turn_page, args=(1,))
+
 
 # =====================================================================
-# TAB 3 — REKOMENDASI HYBRID
+# PAGE: SIMILAR BOOKS
 # =====================================================================
-with tab_rec:
-    section("Rekomendasi", "Buku serupa untuk Anda",
-            "Pilih satu buku yang Anda sukai. Sistem menggabungkan kemiripan isi dan pola pembaca lain untuk "
-            "menyarankan bacaan berikutnya.")
-    order = books.sort_values("Read_Count", ascending=False)["ISBN"].tolist()
-    label_of = {i: f"{books_by_isbn.at[i, 'Book_Title']} — {books_by_isbn.at[i, 'Book_Author']}" for i in order}
+def page_similar():
+    heading("Similar Books", "Pilih satu buku yang kamu suka, lalu temukan bacaan yang sejalan.")
+    order = popular["ISBN"].tolist()
+    if st.session_state.get("seed") not in by_isbn.index:
+        st.session_state.seed = (profile["favorites"] or order)[0]
+    seed = st.selectbox("Start from a book", order, key="seed", format_func=book_label)
 
-    left, right = st.columns([1, 2.2], gap="large")
-    with left:
-        with st.container(key="card-ctrl-rec"):
-            card_title("Pengaturan")
-            seed = st.selectbox("Buku acuan", order, format_func=lambda i: label_of[i],
-                                help="Ketik untuk mencari judul atau penulis.")
-            cf_type = st.radio("Komponen collaborative filtering", list(CF_LABELS), format_func=CF_LABELS.get,
-                               help="Model-based memakai faktor laten SVD; item-based memakai cosine antar buku.")
-            auto = st.toggle("Gunakan α optimal hasil tuning", value=True)
-            opt_a = art.opt_alpha[cf_type]["alpha"]
-            alpha = st.slider("α (bobot CF)", 0.0, 1.0, float(opt_a) if auto else 0.5, 0.05, disabled=auto,
-                              help="0 = hanya kemiripan konten · 1 = hanya pola pembaca lain")
-            if auto:
-                alpha = float(opt_a)
-            top_n = st.slider("Jumlah rekomendasi", 3, 18, 6)
+    with st.expander("Fine-tune the recommendation"):
+        c1, c2, c3 = st.columns(3)
+        cf_keys = list(CF_LABELS)
+        cf_type = c1.radio("Collaborative filtering", cf_keys, index=cf_keys.index(BEST_CF),
+                           format_func=CF_LABELS.get)
+        best_alpha = float(art.opt_alpha[cf_type]["alpha"])
+        auto = c2.toggle("Use the tuned α", value=True)
+        alpha = c2.slider("α (weight of reader behaviour)", 0.0, 1.0, best_alpha if auto else 0.5, 0.05,
+                          disabled=auto, help="0 = hanya kemiripan isi, 1 = hanya pola pembaca lain")
+        if auto:
+            alpha = best_alpha
+        top_n = c3.slider("Number of books", 6, 18, 12, 6)
+
+    b = by_isbn.loc[seed]
+    details = [str(x) for x in (b["Publisher"],) if x]
+    if pd.notna(b["Year_Of_Publication"]):
+        details.append(str(int(b["Year_Of_Publication"])))
+    details.append(f"{fmt(b['Read_Count'])} readers")
+    md('<div class="feature">' + cover_html(b["Book_Title"], b["Book_Author"], b["Image_URL_M"])
+       + f'<div><h3>{esc(b["Book_Title"])}</h3><p>by {esc(b["Book_Author"])}</p>'
+         f'<div class="bk-author">{esc(", ".join(details))}</div></div></div>')
 
     recs = recommend_similar(art, seed, alpha=alpha, cf_type=cf_type, top_n=top_n)
-    sb = books_by_isbn.loc[seed]
+    heading("You might also like")
+    shelf(recs, "similar",
+          why=lambda r: "Readers also enjoyed" if r["CF_Contrib"] >= r["Content_Contrib"] else "Similar content")
 
-    with right:
-        tags = []
-        if sb["Publisher"]:
-            tags.append(f'<span class="tag">{esc(sb["Publisher"])}</span>')
-        if pd.notna(sb["Year_Of_Publication"]):
-            tags.append(f'<span class="tag">{int(sb["Year_Of_Publication"])}</span>')
-        tags.append(f'<span class="tag">{fmt(sb["Read_Count"])} pembaca</span>')
-        if pd.notna(sb["Avg_Rating"]):
-            tags.append(f'<span class="tag"><span class="star">★</span> {float(sb["Avg_Rating"]):.1f}</span>')
-        st.markdown(
-            '<div class="seed">' + cover_html(sb["Book_Title"], sb["Book_Author"], sb["Image_URL_M"])
-            + f'<div><span class="eyebrow">Buku acuan</span><h3>{esc(sb["Book_Title"])}</h3>'
-              f'<div class="au">{esc(sb["Book_Author"])}</div>{"".join(tags)}</div></div>',
-            unsafe_allow_html=True,
-        )
-        st.markdown(stats_strip([
-            ("Alpha efektif", f"{alpha:.2f}", CF_LABELS[cf_type]),
-            ("Bobot CF", f"{100 * alpha:.0f}%", "pola pembaca lain"),
-            ("Bobot konten", f"{100 * (1 - alpha):.0f}%", "judul, penulis, penerbit"),
-        ], small=True), unsafe_allow_html=True)
+    with st.expander("How these scores are calculated"):
+        st.caption(f"Skor hybrid = α × CF + (1 − α) × Content, dengan α = {alpha:.2f}.")
+        st.dataframe(recs[["Rank", "Book_Title", "Hybrid_Score", "CF_Score", "Content_Score"]],
+                     hide_index=True, column_config={
+                         "Book_Title": "Title",
+                         "Hybrid_Score": st.column_config.NumberColumn("Hybrid", format="%.3f"),
+                         "CF_Score": st.column_config.NumberColumn("CF", format="%.3f"),
+                         "Content_Score": st.column_config.NumberColumn("Content", format="%.3f"),
+                     })
 
-    section("Hasil", f"{len(recs)} bacaan yang kemungkinan Anda sukai")
-    st.markdown(
-        f'<div class="legend"><span><i style="background:{NAVY}"></i>Kontribusi pola pembaca (CF)</span>'
-        f'<span><i style="background:{GOLD}"></i>Kontribusi kemiripan konten</span></div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(book_cards(recs, "rec"), unsafe_allow_html=True)
 
-    with st.expander("Rincian skor dan dekomposisi"):
-        det = recs[["Rank", "Book_Title", "Book_Author", "Hybrid_Score", "CF_Score", "Content_Score"]]
-        show_df(det, column_config={
-            "Rank": "Peringkat", "Book_Title": "Judul", "Book_Author": "Penulis",
-            "Hybrid_Score": st.column_config.ProgressColumn("Hybrid", min_value=0, max_value=1, format="%.3f"),
-            "CF_Score": st.column_config.NumberColumn("CF", format="%.3f"),
-            "Content_Score": st.column_config.NumberColumn("Konten", format="%.3f"),
-        })
-        ylab = [short(t, 34) for t in recs["Book_Title"]][::-1]
+# =====================================================================
+# PAGE: MY SHELF
+# =====================================================================
+def page_shelf():
+    heading("My Shelf", "Buku yang kamu simpan selama sesi ini.")
+    saved = [i for i in st.session_state.saved if i in by_isbn.index]
+    if not saved:
+        md('<div class="empty"><b>Your shelf is empty</b>Tekan Save pada buku mana pun untuk menyimpannya.</div>')
+        st.button("Browse books", type="primary", on_click=go_to, args=("Discover",))
+        return
+    shelf(by_isbn.loc[saved], "mine")
+    export = by_isbn.loc[saved, ["Book_Title", "Book_Author", "ISBN"]]
+    st.download_button("Download reading list", export.to_csv(index=False).encode("utf-8"),
+                       "my_reading_list.csv", "text/csv")
+
+
+# =====================================================================
+# PAGE: INSIGHTS
+# =====================================================================
+def page_insights():
+    heading("Reading Insights", "Gambaran data Book-Crossing yang dipakai sistem.")
+    stats_grid([
+        ("Registered users", fmt(stats["total_users"]), "seluruh dataset"),
+        ("Active readers", fmt(stats["active_users"]), f"minimal {params['min_user_ratings']} interaksi"),
+        ("Books", fmt(stats["catalog_books"]), f"minimal {params['min_book_ratings']} interaksi"),
+        ("Average rating", f"{stats['mean_rating']:.2f}", "skala 1–10"),
+        ("Matrix sparsity", f"{100 * stats['sparsity']:.2f}%", "pengguna × buku"),
+    ])
+    c1, c2 = st.columns(2, gap="medium")
+    with c1, st.container(key="panel-rating"):
+        panel_title("Rating distribution", "Rating 0 (abu-abu) berarti interaksi implisit")
+        rd = T["rating_dist"]
+        fig = go.Figure(go.Bar(x=rd["Rating"], y=rd["Count"],
+                               marker_color=[GREY if r == 0 else BRAND for r in rd["Rating"]],
+                               hovertemplate="Rating %{x}<br>%{y:,}<extra></extra>"))
+        fig.update_xaxes(dtick=1)
+        plot(fig)
+    with c2, st.container(key="panel-age"):
+        panel_title("Reader age groups", "Jumlah pengguna per kelompok usia")
+        ad = T["age_dist"].copy()
+        ad["Group"] = pd.cut(ad["Age"], bins=[0, 12, 17, 24, 34, 44, 54, 64, 100],
+                             labels=["≤12", "13–17", "18–24", "25–34", "35–44", "45–54", "55–64", "65+"])
+        ad = ad.groupby("Group", observed=True)["Count"].sum()
+        plot(go.Figure(go.Bar(x=ad.index.astype(str), y=ad.values, marker_color=BRAND,
+                              hovertemplate="%{x}<br>%{y:,}<extra></extra>")))
+
+    c1, c2, c3 = st.columns(3, gap="medium")
+    with c1, st.container(key="panel-books"):
+        panel_title("Most read books")
+        ranked_list([(r.Book_Title, r.Book_Author, fmt(r.Read_Count)) for r in popular.head(8).itertuples()])
+    with c2, st.container(key="panel-authors"):
+        panel_title("Most read authors")
+        top = books.groupby("Book_Author")["Read_Count"].sum().nlargest(8)
+        ranked_list([(a, "", fmt(v)) for a, v in top.items()])
+    with c3, st.container(key="panel-countries"):
+        panel_title("Top reader countries")
+        ranked_list([(country_label(r.Country), "", fmt(r.Count))
+                     for r in T["country_dist"].head(8).itertuples(index=False)])
+
+
+# =====================================================================
+# PAGE: MODEL LAB
+# =====================================================================
+def page_lab():
+    heading("Model Lab", f"Evaluasi leave-one-out: satu buku disembunyikan per pengguna, lalu dicek apakah "
+                         f"muncul di Top-{params['top_k']}.")
+    metric = f"Hit Rate@{params['top_k']}"
+    stats_grid([(f"Best α, {CF_LABELS[c]}", f"{a['alpha']:.1f}", f"{metric} tuning {a['hit_tune']:.4f}")
+                for c, a in art.opt_alpha.items()])
+
+    with st.container(key="panel-tune"):
+        panel_title("Alpha tuning", "Rata-rata ± standard error pada pengguna tuning")
         fig = go.Figure()
-        fig.add_bar(y=ylab, x=recs["CF_Contrib"][::-1], orientation="h", name="α · CF", marker_color=NAVY)
-        fig.add_bar(y=ylab, x=recs["Content_Contrib"][::-1], orientation="h", name="(1−α) · Konten",
-                    marker_color=GOLD)
-        fig.update_layout(barmode="stack")
-        plot(style_fig(fig, 70 + 34 * len(recs)))
+        for cf, color in (("model", BRAND), ("item", AMBER)):
+            d = T["tune_results"][T["tune_results"]["CF"] == cf]
+            fig.add_scatter(x=d["Alpha"], y=d["HitRate10"], name=CF_LABELS[cf], mode="lines+markers",
+                            line=dict(color=color, width=2), marker=dict(size=8),
+                            error_y=dict(type="data", array=d["SE"], thickness=1))
+        fig.update_layout(xaxis_title="α", yaxis_title=metric)
+        plot(fig, 320)
 
-# =====================================================================
-# TAB 4 — PENGGUNA BARU (COLD-START)
-# =====================================================================
-with tab_new:
-    section("Pengguna baru", "Rekomendasi tanpa riwayat baca",
-            "Belum punya riwayat rating? Cukup isi usia dan negara, lalu kami cocokkan dengan klaster pembaca "
-            "yang profilnya mirip.")
-    country_opts = list(cold["country_top"]) + ["other"]
-    left, right = st.columns([1, 2.2], gap="large")
-    with left:
-        with st.container(key="card-ctrl-new"):
-            card_title("Profil Anda")
-            age = st.number_input("Usia", 5, 100, 25)
-            country = st.selectbox("Negara", country_opts,
-                                   format_func=lambda c: "Negara lain" if c == "other" else pretty_country(c))
-            n_new = st.slider("Jumlah rekomendasi", 4, 20, 8, key="n_new")
-            with st.expander("Pengaturan lanjutan"):
-                method = st.selectbox("Metode skor buku di klaster", list(SCORE_METHOD_LABELS),
-                                      index=list(SCORE_METHOD_LABELS).index(cold["method"]),
-                                      format_func=SCORE_METHOD_LABELS.get)
-
-    rec_new = recommend_coldstart(art, age, country, top_n=n_new, method=method)
-    cl = int(rec_new["Cluster"].iloc[0])
-    prof = T["cluster_profiles"].set_index("Cluster")
-    ra = prof.at[cl, "Rata_Usia"]
-
-    with right:
-        st.markdown(
-            f'<div class="note">Profil Anda dipetakan ke <b>Klaster {cl} · {esc(prof.at[cl, "Label"])}</b>. '
-            "Rekomendasi diambil dari buku yang paling diminati anggota klaster ini.</div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown(stats_strip([
-            ("Anggota klaster", fmt(prof.at[cl, "Jumlah_User"]), "pembaca"),
-            ("Rata-rata usia", f"{ra:.0f} th" if pd.notna(ra) else "–", "anggota klaster"),
-            ("Negara dominan", pretty_country(prof.at[cl, "Negara_Dominan"]),
-             f"{prof.at[cl, 'Persen_Negara_Dominan']:.0f}% anggota"),
-        ], small=True), unsafe_allow_html=True)
-
-    section("Hasil", "Bacaan untuk Anda")
-    st.markdown(book_cards(rec_new, "cold"), unsafe_allow_html=True)
-    if (rec_new["Source"] == "Global").any():
-        st.markdown('<div class="cs" style="margin-top:12px">“Populer global” melengkapi daftar karena klaster ini '
-                    "memiliki sedikit buku.</div>", unsafe_allow_html=True)
-
-    section("Peta klaster", "Siapa saja pembaca di tiap klaster",
-            "Komposisi negara dan rata-rata usia. Klaster Anda ditandai warna navy.")
-    c1, c2 = st.columns([1.5, 1], gap="medium")
-    cc = T["cluster_country"].copy()
-    tot = cc.groupby("Cluster")["Users"].transform("sum")
-    cc["Share"] = 100 * cc["Users"] / tot
-    cc["Negara"] = np.where(cc["Share"] >= 5, cc["Country"].map(pretty_country), "Lainnya")
-    cc = cc.groupby(["Cluster", "Negara"], as_index=False)["Users"].sum()
-    cc["ClusterLbl"] = "Klaster " + cc["Cluster"].astype(str)
-    with c1:
-        with st.container(key="card-cluster-country"):
-            card_title("Komposisi negara per klaster")
-            fig = px.bar(cc, x="ClusterLbl", y="Users", color="Negara", barmode="relative",
-                         color_discrete_sequence=COUNTRY_COLORS)
-            fig.update_layout(xaxis_title=None, yaxis_title="Pengguna")
-            plot(style_fig(fig, 300))
-    pf = T["cluster_profiles"].copy()
-    pf["ClusterLbl"] = "Klaster " + pf["Cluster"].astype(str)
-    with c2:
-        with st.container(key="card-cluster-age"):
-            card_title("Rata-rata usia per klaster")
-            fig = go.Figure(go.Bar(x=pf["ClusterLbl"], y=pf["Rata_Usia"],
-                                   marker_color=[NAVY if c == cl else MIST for c in pf["Cluster"]],
-                                   hovertemplate="%{x}<br>%{y:.1f} tahun<extra></extra>"))
-            plot(style_fig(fig, 300))
-    with st.expander("Tabel profil klaster"):
-        show_df(pf[["Cluster", "Label", "Jumlah_User", "Rata_Usia", "Negara_Dominan", "Persen_Negara_Dominan"]]
-                .rename(columns={"Jumlah_User": "Jumlah user", "Rata_Usia": "Rata-rata usia",
-                                 "Negara_Dominan": "Negara dominan", "Persen_Negara_Dominan": "% negara dominan"}))
-
-# =====================================================================
-# TAB 5 — EVALUASI
-# =====================================================================
-with tab_eval:
-    section("Evaluasi", "Seberapa baik model bekerja",
-            f"Skenario leave-one-out: satu buku disembunyikan per pengguna, lalu dicek apakah muncul di Top-"
-            f"{params['top_k']}. α dipilih pada pengguna <i>tuning</i> ({int(100 * params['tune_fraction'])}%); "
-            f"hasil akhir dilaporkan pada pengguna <i>uji</i> yang terpisah "
-            f"({params['n_repeats']} ulangan × {params['n_eval_users']} pengguna).")
-
-    tr = T["tune_results"].copy()
-    cf_colors = {"model": NAVY, "item": CLAY}
-    fig = go.Figure()
-    for cf_key in CF_LABELS:
-        d = tr[tr["CF"] == cf_key]
-        fig.add_trace(go.Scatter(x=d["Alpha"], y=d["HitRate10"], mode="lines+markers", name=CF_LABELS[cf_key],
-                                 line=dict(color=cf_colors[cf_key], width=2.5), marker=dict(size=6),
-                                 error_y=dict(type="data", array=d["SE"], visible=True, thickness=1,
-                                              color=cf_colors[cf_key]),
-                                 hovertemplate="α = %{x}<br>Hit Rate = %{y:.4f}<extra></extra>"))
-        a = art.opt_alpha[cf_key]["alpha"]
-        pt = d[d["Alpha"].round(2) == round(a, 2)]
-        fig.add_trace(go.Scatter(x=pt["Alpha"], y=pt["HitRate10"], mode="markers", showlegend=False, hoverinfo="skip",
-                                 marker=dict(symbol="star", size=16, color=GOLD, line=dict(color="#fff", width=1.5))))
-    fig.update_layout(xaxis_title="α (bobot CF)", yaxis_title=f"Hit Rate@{params['top_k']}")
-    c1, c2 = st.columns([2, 1], gap="medium")
-    with c1:
-        with st.container(key="card-tune"):
-            card_title("Tuning α", "Rata-rata ± galat baku pada pengguna tuning · bintang emas = α optimal")
-            plot(style_fig(fig, 340))
-    with c2:
-        with st.container(key="card-opt"):
-            card_title("α optimal")
-            for cf_key in CF_LABELS:
-                a = art.opt_alpha[cf_key]
-                st.markdown(stats_strip([(CF_LABELS[cf_key], f"{a['alpha']:.1f}",
-                                          f"Hit Rate@{params['top_k']} tuning {a['hit_tune']:.4f}")], small=True),
-                            unsafe_allow_html=True)
-                st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
-                if a["alpha"] in (0.0, 1.0):
-                    st.markdown('<div class="note warn">α* di batas grid: satu komponen mendominasi sepenuhnya.</div>',
-                                unsafe_allow_html=True)
-
-    section("Hasil akhir", "Perbandingan metode pada pengguna uji")
+    heading("Final test results", "Diukur pada pengguna uji yang tidak dipakai saat memilih α.")
     te = T["test_results"].copy()
     te["Kind"] = np.select(
         [te["Method"].str.startswith("Popularitas"), te["Method"].str.startswith("Content"),
          te["Method"].str.startswith("CF only")],
-        ["Popularitas global", "Konten saja", "CF saja"], default="Hybrid (α optimal)")
-    te["CFlbl"] = te["CF"].map(CF_LABELS)
-    fig = px.bar(te, x="Kind", y="HitRate10", color="Kind", facet_col="CFlbl", error_y="SE",
-                 category_orders={"Kind": ["Popularitas global", "Konten saja", "CF saja", "Hybrid (α optimal)"]},
-                 color_discrete_map={"Popularitas global": MIST, "Konten saja": GOLD, "CF saja": SAGE,
-                                     "Hybrid (α optimal)": NAVY})
-    fig.update_layout(showlegend=False, yaxis_title=f"Hit Rate@{params['top_k']}")
-    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=", 1)[-1]))
-    fig.update_xaxes(title=None)
-    with st.container(key="card-test"):
-        card_title("Hit Rate@10 pada pengguna uji", "Dibandingkan dengan baseline popularitas global")
-        plot(style_fig(fig, 340))
-    with st.expander("Tabel lengkap"):
-        show_df(te[["CFlbl", "Method", "HitRate10", "NDCG10", "SE", "N"]].rename(columns={"CFlbl": "CF"}).round(4))
+        ["Popularity", "Content only", "CF only"], default="Hybrid")
+    for col, cf in zip(st.columns(2, gap="medium"), CF_LABELS):
+        d = te[te["CF"] == cf].set_index("Kind").reindex(["Popularity", "Content only", "CF only", "Hybrid"])
+        with col, st.container(key=f"panel-test-{cf}"):
+            panel_title(CF_LABELS[cf], metric)
+            fig = go.Figure(go.Bar(x=d.index, y=d["HitRate10"], error_y=dict(type="data", array=d["SE"]),
+                                   marker_color=[BRAND if k == "Hybrid" else GREY for k in d.index],
+                                   hovertemplate="%{x}<br>%{y:.4f}<extra></extra>"))
+            fig.update_yaxes(range=[0, float((te["HitRate10"] + te["SE"]).max()) * 1.1])
+            plot(fig, 270)
+    hit = te.set_index(["CF", "Kind"])["HitRate10"]
+    behind = [CF_LABELS[c] for c in CF_LABELS if hit[(c, "Hybrid")] < hit[(c, "Content only")]]
+    if behind:
+        md(f'<div class="note"><b>Catatan:</b> pada data uji, hybrid {esc(" dan ".join(behind))} belum '
+           "mengungguli Content only. Perhatikan juga standard error sebelum menyimpulkan metode mana yang terbaik."
+           "</div>")
+    with st.expander("Full results table"):
+        st.dataframe(te[["CF", "Kind", "HitRate10", "NDCG10", "SE", "N"]].round(4), hide_index=True)
 
-    section("Pengguna baru", "Klaster vs popularitas global",
-            "Apakah daftar per klaster usia dan negara lebih tepat daripada daftar populer yang sama untuk semua?")
+    heading("New-reader model", "K-Means pada usia dan negara, dibandingkan dengan daftar populer global.")
     ev = cold["eval"]
-    diff = ev["hit_cluster_test"] - ev["hit_global_test"]
-    st.markdown(stats_strip([
-        ("Klaster terpilih", f"k = {cold['k']}", SCORE_METHOD_LABELS[cold["method"]]),
-        ("Hit Rate klaster", f"{ev['hit_cluster_test']:.4f}", "pengguna uji"),
-        ("Hit Rate global", f"{ev['hit_global_test']:.4f}", "pengguna uji"),
-        ("Selisih", f"{diff:+.4f}", "klaster − global"),
-    ]), unsafe_allow_html=True)
-    if diff <= 0:
-        st.markdown('<div class="note warn" style="margin-top:14px"><b>Catatan jujur:</b> klaster usia dan negara '
-                    "belum mengungguli popularitas global pada data uji. Usia dan negara adalah sinyal selera yang "
-                    "lemah; fitur tambahan akan membantu bila tersedia.</div>", unsafe_allow_html=True)
-    st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+    stats_grid([
+        ("Clusters", f"k = {cold['k']}", SCORE_LABELS[cold["method"]]),
+        ("Cluster hit rate", f"{ev['hit_cluster_test']:.4f}", "pengguna uji"),
+        ("Global hit rate", f"{ev['hit_global_test']:.4f}", "pengguna uji"),
+        ("Difference", f"{ev['hit_cluster_test'] - ev['hit_global_test']:+.4f}", "cluster − global"),
+    ])
+    if ev["hit_cluster_test"] <= ev["hit_global_test"]:
+        md('<div class="note"><b>Catatan:</b> cluster usia dan negara belum mengungguli popularitas global pada '
+           "data uji. Keduanya adalah sinyal selera yang lemah.</div>")
     ks, ce = T["k_selection"], T["cold_eval"]
     c1, c2 = st.columns(2, gap="medium")
-    with c1:
-        with st.container(key="card-sil"):
-            card_title("Silhouette vs jumlah klaster")
-            fig = go.Figure(go.Scatter(x=ks["k"], y=ks["Silhouette"], mode="lines+markers",
-                                       line=dict(color=NAVY, width=2.5)))
-            fig.update_layout(xaxis_title="k", yaxis_title="Silhouette", xaxis=dict(dtick=1))
-            plot(style_fig(fig, 290))
-    with c2:
-        with st.container(key="card-khit"):
-            card_title("Hit Rate vs jumlah klaster", "Pengguna tuning · garis putus-putus = popularitas global")
-            d = ce[(ce["Strategy"] == "cluster") & (ce["Role"] == "tune")]
-            fig = go.Figure()
-            for m_key, color in zip(SCORE_METHOD_LABELS, [NAVY, GOLD, SAGE]):
-                dm = d[d["Method"] == m_key]
-                fig.add_trace(go.Scatter(x=dm["k"], y=dm["HitRate10"], mode="lines+markers",
-                                         name=SCORE_METHOD_LABELS[m_key], line=dict(color=color, width=2)))
-            g = ce[(ce["Strategy"] == "global") & (ce["Role"] == "tune") & (ce["Method"] == cold["method"])]
-            if len(g):
-                fig.add_hline(y=float(g["HitRate10"].iloc[0]), line_dash="dash", line_color=SLATE)
-            fig.update_layout(xaxis_title="k", yaxis_title="Hit Rate@10", xaxis=dict(dtick=1))
-            plot(style_fig(fig, 290))
+    with c1, st.container(key="panel-sil"):
+        panel_title("Silhouette score by k")
+        fig = go.Figure(go.Scatter(x=ks["k"], y=ks["Silhouette"], mode="lines+markers",
+                                   line=dict(color=BRAND, width=2), marker=dict(size=8)))
+        fig.update_layout(xaxis=dict(dtick=1, title="k"))
+        plot(fig)
+    with c2, st.container(key="panel-khit"):
+        panel_title("Hit rate by k", "Pengguna tuning, garis putus-putus = popularitas global")
+        fig = go.Figure()
+        for (method, label), color in zip(SCORE_LABELS.items(), (BRAND, AMBER, TEAL)):
+            d = ce[(ce["Strategy"] == "cluster") & (ce["Role"] == "tune") & (ce["Method"] == method)]
+            fig.add_scatter(x=d["k"], y=d["HitRate10"], name=label, mode="lines+markers",
+                            line=dict(color=color, width=2), marker=dict(size=8))
+        base = ce[(ce["Strategy"] == "global") & (ce["Role"] == "tune") & (ce["Method"] == cold["method"])]
+        if len(base):
+            fig.add_hline(y=float(base["HitRate10"].iloc[0]), line_dash="dash", line_color="#8B8CA3")
+        fig.update_layout(xaxis=dict(dtick=1, title="k"))
+        plot(fig)
 
-    with st.expander("Metodologi dan keterbatasan"):
-        st.markdown(
-            f"""
-- **Content-based:** TF-IDF atas judul, penulis, dan penerbit; kemiripan cosine.
-- **CF item-based:** cosine antar kolom matriks pengguna × buku (rating eksplisit dianggap 1).
-- **CF model-based:** SVD terpotong ({params['svd_rank']} faktor), cosine pada vektor laten buku.
-- **Hybrid:** `skor = α·CF + (1−α)·Konten`; α dipilih dengan grid 0–1 (langkah 0,1), kriteria Hit Rate@{params['top_k']}.
-- **Pengguna baru:** K-Means pada usia (ter-skala) dan one-hot negara; ranking buku per klaster.
-- **Keterbatasan:** evaluasi offline dengan satu buku tersembunyi per pengguna; model-based dilatih pada
-  feedback positif, bukan memprediksi nilai rating; sampul buku memakai URL lama dari dataset sehingga sebagian
-  tidak tampil dan diganti sampul tipografis.
-"""
-        )
+    with st.container(key="panel-clusters"):
+        panel_title("Reader clusters")
+        cp = T["cluster_profiles"]
+        st.dataframe(pd.DataFrame({
+            "Cluster": cp["Cluster"], "Readers": cp["Jumlah_User"], "Average age": cp["Rata_Usia"],
+            "Main country": cp["Negara_Dominan"].map(country_label),
+            "Share of main country (%)": cp["Persen_Negara_Dominan"],
+        }), hide_index=True)
 
-st.markdown(
-    '<div class="foot"><span>Bookmatch · Hybrid Book Recommender</span>'
-    "<span>Data: Book-Crossing (Ziegler et al., 2005)</span></div>",
-    unsafe_allow_html=True,
-)
+    with st.expander("Methodology and limitations"):
+        st.markdown(f"""
+- **Content-based:** TF-IDF atas judul, penulis, dan penerbit, dengan cosine similarity.
+- **Collaborative filtering:** item-based (cosine) dan model-based (SVD, {params['svd_rank']} faktor).
+- **Hybrid:** `score = α·CF + (1−α)·Content`, α dipilih lewat grid 0–1.
+- **New readers:** K-Means pada usia dan one-hot negara, ranking buku per cluster.
+- **Limitations:** evaluasi offline, model dilatih pada feedback positif (bukan prediksi nilai rating),
+  dan sebagian sampul dari dataset sudah tidak tersedia.
+""")
+
+
+# =====================================================================
+# APP
+# =====================================================================
+if not st.session_state.onboarded:
+    onboarding()
+    st.stop()
+
+brand_col, account_col = st.columns([5, 1], vertical_alignment="center")
+with brand_col:
+    md(logo_html())
+with account_col, st.container(key="account"):
+    with st.popover(profile["name"]):
+        st.button("Edit profile", on_click=edit_profile)
+        st.button("Sign out", on_click=sign_out)
+
+with st.container(key="nav"):
+    st.radio("Navigation", PAGES, key="page", horizontal=True, label_visibility="collapsed")
+
+{
+    "For You": page_for_you,
+    "Discover": page_discover,
+    "Similar Books": page_similar,
+    "My Shelf": page_shelf,
+    "Insights": page_insights,
+    "Model Lab": page_lab,
+}[st.session_state.page]()
+
+md('<div class="foot">BookMatch, hybrid book recommender. Data: Book-Crossing (Ziegler et al., 2005).</div>')
