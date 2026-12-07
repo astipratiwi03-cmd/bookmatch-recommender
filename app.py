@@ -60,7 +60,7 @@ html,body,.stApp{background:#FFFFFF;color:var(--ink);font-family:var(--body);}
 .block-container,[data-testid="stMainBlockContainer"]{max-width:1240px;padding:1rem 2rem 4rem;}
 #MainMenu,footer,[data-testid="stToolbar"],[data-testid="stDecoration"],[data-testid="stSidebar"],
 [data-testid="stSidebarCollapsedControl"]{display:none;}
-header[data-testid="stHeader"]{background:transparent;height:0;}
+header[data-testid="stHeader"]{display:none;}
 
 /* Buttons and fields */
 .stApp button[data-testid^="stBaseButton"]{border-radius:10px;font-weight:600;min-height:2.6rem;
@@ -77,7 +77,7 @@ div[data-baseweb="select"]>div,div[data-baseweb="input"],div[data-baseweb="base-
 [data-testid="stExpander"] details{border:1px solid var(--line);border-radius:12px;}
 
 /* Site header */
-div:has(>.st-key-siteheader){position:sticky;top:0;z-index:99;}
+div:has(>.st-key-siteheader){position:sticky;top:0;z-index:999999;}
 .st-key-siteheader{background:var(--night);border-radius:16px;padding:12px 20px;box-shadow:0 14px 28px -18px rgba(16,19,54,.7);}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.35rem;color:#fff;white-space:nowrap;}
 .logo{display:inline-flex;align-items:flex-end;gap:2px;height:22px;}
@@ -731,7 +731,10 @@ def page_lab():
 # =====================================================================
 def page_analytics():
     view = st.radio("View", ["Dataset", "Model performance"], horizontal=True, label_visibility="collapsed")
-    page_insights() if view == "Dataset" else page_lab()
+    if view == "Dataset":
+        page_insights()
+    else:
+        page_lab()
 
 
 # =====================================================================
